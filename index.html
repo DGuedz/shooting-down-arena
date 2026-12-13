@@ -27,7 +27,8 @@
 <body>
   <div id="info">
     <strong>Shooting Down Arena</strong> — Starter Three.js<br>
-    WASD mover · Mouse mirar · Clique atirar · RMB zoom · V câmera · M mobile · Esc liberar
+    WASD mover · Mouse mirar · Clique atirar · RMB zoom · V câmera · M mobile · Esc liberar<br>
+    <em>Inimigos com InstancedMesh2 + BVH dinâmico (refit incremental)</em>
   </div>
   <div id="stats">FPS: -- | Draws: -- | Tris: --</div>
   <div id="crosshair"></div>
@@ -35,13 +36,16 @@
     {
       "imports": {
         "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
-        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/",
+        "@three.ez/instanced-mesh": "https://cdn.jsdelivr.net/npm/@three.ez/instanced-mesh@0.3.15/build/index.js",
+        "bvh.js": "https://cdn.jsdelivr.net/npm/bvh.js/build/index.js"
       }
     }
   </script>
   <script type="module">
     import * as THREE from 'three';
     import { PointerLockControls } from 'three/addons/controls/PointerLockControls.js';
+    import { InstancedMesh2 } from '@three.ez/instanced-mesh';
 
     // Mobile detection / mode
     let isMobileMode = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) || window.innerWidth < 900;
@@ -148,11 +152,10 @@
     }
 
     // === Skyline em chunks (culling espacial leve) ===
-    // 4 chunks para frustum culling nativo funcionar melhor no rooftop
     const buildingGeo = new THREE.BoxGeometry(1, 1, 1);
     const buildingMat = new THREE.MeshStandardMaterial({ color: 0x18181c, roughness: 0.9 });
     const CHUNK_COUNT = 4;
-    const BUILDINGS_PER_CHUNK = 28; // total ~112
+    const BUILDINGS_PER_CHUNK = 28;
     const skylineChunks = [];
     const dummy = new THREE.Object3D();
 
@@ -162,7 +165,6 @@
       chunk.receiveShadow = false;
       chunk.frustumCulled = true;
 
-      // Zonas aproximadas: 0=NW, 1=NE, 2=SW, 3=SE
       const xOffset = (c % 2 === 0) ? -45 : 45;
       const zBase = (c < 2) ? -40 : -90;
 
@@ -197,15 +199,16 @@
       scene.add(tree);
     }
 
-    // === Enemies — Instanced for performance ===
+    // === Enemies — InstancedMesh2 with dynamic BVH + incremental refit ===
     const ENEMY_COUNT = isMobileMode ? 6 : 10;
     const enemyGeo = new THREE.BoxGeometry(0.55, 1.5, 0.4);
     const enemyMat = new THREE.MeshStandardMaterial({ color: 0x8b0000 });
-    const enemies = new THREE.InstancedMesh(enemyGeo, enemyMat, ENEMY_COUNT);
+
+    const enemies = new InstancedMesh2(enemyGeo, enemyMat, { capacity: ENEMY_COUNT });
     enemies.castShadow = !isMobileMode;
 
     const enemyData = [];
-    for (let i = 0; i < ENEMY_COUNT; i++) {
+    enemies.addInstances(ENEMY_COUNT, (obj, i) => {
       const isClimber = i < Math.floor(ENEMY_COUNT * 0.4);
       const pos = isClimber
         ? new THREE.Vector3(-8 + (i % 4) * 5, -1.5, -18)
@@ -213,11 +216,16 @@
       const speed = isClimber ? 0.35 + Math.random() * 0.25 : 0;
       enemyData.push({ pos, speed, isClimber, dead: false });
 
-      dummy.position.copy(pos);
-      dummy.scale.set(1, 1, 1);
-      dummy.updateMatrix();
-      enemies.setMatrixAt(i, dummy.matrix);
-    }
+      obj.position.copy(pos);
+      obj.updateMatrix();
+    });
+
+    // Dynamic BVH with margin so climbers can move without full rebuild
+    enemies.computeBVH({
+      margin: 2.5,
+      getBBoxFromBSphere: true
+    });
+
     scene.add(enemies);
 
     // === Controls ===
@@ -256,7 +264,6 @@
       moon.castShadow = !isMobileMode;
       floor.receiveShadow = !isMobileMode;
       enemies.castShadow = !isMobileMode;
-      // Note: full shadow re-enable requires more work; this is a quick toggle
     }
 
     document.addEventListener('mousedown', (e) => {
@@ -278,7 +285,7 @@
     document.addEventListener('contextmenu', (e) => e.preventDefault());
     document.body.addEventListener('click', () => controls.lock());
 
-    // Raycast shooting against instances
+    // Raycast shooting against InstancedMesh2
     const raycaster = new THREE.Raycaster();
     document.addEventListener('mousedown', (e) => {
       if (e.button === 0 && controls.isLocked) {
@@ -288,11 +295,13 @@
           const id = hits[0].instanceId;
           if (!enemyData[id].dead) {
             enemyData[id].dead = true;
-            // Move dead instance far away
-            dummy.position.set(0, -100, 0);
-            dummy.updateMatrix();
-            enemies.setMatrixAt(id, dummy.matrix);
-            enemies.instanceMatrix.needsUpdate = true;
+            // Hide by moving far away + update BVH
+            const inst = enemies.instances[id];
+            if (inst) {
+              inst.position.set(0, -100, 0);
+              inst.updateMatrix();
+              if (enemies.bvh) enemies.bvh.move(id);
+            }
           }
         }
       }
@@ -322,19 +331,22 @@
         if (camera.position.y < 1.7) camera.position.y = 1.7;
       }
 
-      // Update climbers
-      let needsUpdate = false;
+      // Update climbers with incremental BVH refit
       for (let i = 0; i < ENEMY_COUNT; i++) {
         const d = enemyData[i];
         if (d.dead || !d.isClimber) continue;
+
         d.pos.y += d.speed * delta;
         if (d.pos.y > 1.6) d.pos.y = 1.6;
-        dummy.position.copy(d.pos);
-        dummy.updateMatrix();
-        enemies.setMatrixAt(i, dummy.matrix);
-        needsUpdate = true;
+
+        const inst = enemies.instances[i];
+        if (inst) {
+          inst.position.copy(d.pos);
+          inst.updateMatrix();
+          // Incremental refit — only the affected node is updated
+          if (enemies.bvh) enemies.bvh.move(i);
+        }
       }
-      if (needsUpdate) enemies.instanceMatrix.needsUpdate = true;
 
       // FPS + draw calls
       frames++;
@@ -342,7 +354,7 @@
       if (now - lastFpsTime >= 500) {
         const fps = Math.round((frames * 1000) / (now - lastFpsTime));
         const info = renderer.info.render;
-        statsEl.textContent = `FPS: ${fps} | Draws: ${info.calls} | Tris: ${info.triangles.toLocaleString()}${isMobileMode ? ' | MOBILE' : ''}`;
+        statsEl.textContent = `FPS: ${fps} | Draws: ${info.calls} | Tris: ${info.triangles.toLocaleString()}${isMobileMode ? ' | MOBILE' : ''} | BVH`;
         frames = 0;
         lastFpsTime = now;
       }

@@ -28,7 +28,7 @@
   <div id="info">
     <strong>Shooting Down Arena</strong> — Starter Three.js<br>
     WASD mover · Mouse mirar · Clique atirar · RMB zoom · V câmera · M mobile · Esc liberar<br>
-    <em>InstancedMesh2 + BVH dinâmico (threshold + rebuild periódico)</em>
+    <em>BVH + Spatial Hash 3D (altura) para proximidade</em>
   </div>
   <div id="stats">FPS: -- | Draws: -- | Tris: --</div>
   <div id="crosshair"></div>
@@ -46,6 +46,73 @@
     import * as THREE from 'three';
     import { PointerLockControls } from 'three/addons/controls/PointerLockControls.js';
     import { InstancedMesh2 } from '@three.ez/instanced-mesh';
+
+    // === Spatial Hash 3D (considera altura) ===
+    class SpatialHash3D {
+      constructor(cellSize = 8) {
+        this.cellSize = cellSize;
+        this.grid = new Map(); // key → Set of ids
+        this.lastKey = new Map(); // id → key
+      }
+
+      _key(x, y, z) {
+        const cx = Math.floor(x / this.cellSize);
+        const cy = Math.floor(y / this.cellSize);
+        const cz = Math.floor(z / this.cellSize);
+        return `${cx},${cy},${cz}`;
+      }
+
+      update(id, pos) {
+        const key = this._key(pos.x, pos.y, pos.z);
+        const prev = this.lastKey.get(id);
+        if (prev === key) return;
+
+        if (prev) {
+          const set = this.grid.get(prev);
+          if (set) {
+            set.delete(id);
+            if (set.size === 0) this.grid.delete(prev);
+          }
+        }
+
+        if (!this.grid.has(key)) this.grid.set(key, new Set());
+        this.grid.get(key).add(id);
+        this.lastKey.set(id, key);
+      }
+
+      remove(id) {
+        const key = this.lastKey.get(id);
+        if (key) {
+          const set = this.grid.get(key);
+          if (set) {
+            set.delete(id);
+            if (set.size === 0) this.grid.delete(key);
+          }
+          this.lastKey.delete(id);
+        }
+      }
+
+      queryRadius(pos, radius) {
+        const results = [];
+        const r = radius;
+        const minX = Math.floor((pos.x - r) / this.cellSize);
+        const maxX = Math.floor((pos.x + r) / this.cellSize);
+        const minY = Math.floor((pos.y - r) / this.cellSize);
+        const maxY = Math.floor((pos.y + r) / this.cellSize);
+        const minZ = Math.floor((pos.z - r) / this.cellSize);
+        const maxZ = Math.floor((pos.z + r) / this.cellSize);
+
+        for (let cx = minX; cx <= maxX; cx++) {
+          for (let cy = minY; cy <= maxY; cy++) {
+            for (let cz = minZ; cz <= maxZ; cz++) {
+              const set = this.grid.get(`${cx},${cy},${cz}`);
+              if (set) results.push(...set);
+            }
+          }
+        }
+        return results;
+      }
+    }
 
     // Mobile detection / mode
     let isMobileMode = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) || window.innerWidth < 900;
@@ -199,7 +266,7 @@
       scene.add(tree);
     }
 
-    // === Enemies — InstancedMesh2 with dynamic BVH + incremental refit ===
+    // === Enemies — InstancedMesh2 + BVH + SpatialHash3D ===
     const ENEMY_COUNT = isMobileMode ? 6 : 10;
     const enemyGeo = new THREE.BoxGeometry(0.55, 1.5, 0.4);
     const enemyMat = new THREE.MeshStandardMaterial({ color: 0x8b0000 });
@@ -208,11 +275,14 @@
     enemies.castShadow = !isMobileMode;
 
     const enemyData = [];
-    const lastBvhPos = new Map(); // id → last position used for BVH update
+    const lastBvhPos = new Map();
     const MOVE_THRESHOLD = 0.4;
     const BVH_MARGIN = 2.5;
     let framesSinceRebuild = 0;
-    const REBUILD_INTERVAL = 600; // ~10s at 60fps
+    const REBUILD_INTERVAL = 600;
+
+    // Spatial hash 3D for proximity (cell size 6 units)
+    const spatial = new SpatialHash3D(6);
 
     enemies.addInstances(ENEMY_COUNT, (obj, i) => {
       const isClimber = i < Math.floor(ENEMY_COUNT * 0.4);
@@ -222,12 +292,12 @@
       const speed = isClimber ? 0.35 + Math.random() * 0.25 : 0;
       enemyData.push({ pos, speed, isClimber, dead: false });
       lastBvhPos.set(i, pos.clone());
+      spatial.update(i, pos);
 
       obj.position.copy(pos);
       obj.updateMatrix();
     });
 
-    // Dynamic BVH with margin so climbers can move without full rebuild
     enemies.computeBVH({
       margin: BVH_MARGIN,
       getBBoxFromBSphere: true
@@ -317,6 +387,7 @@
               inst.updateMatrix();
               if (enemies.bvh) enemies.bvh.move(id);
               lastBvhPos.set(id, inst.position.clone());
+              spatial.remove(id);
             }
           }
         }
@@ -327,6 +398,7 @@
     const statsEl = document.getElementById('stats');
     let frames = 0;
     let lastFpsTime = performance.now();
+    let nearbyCount = 0;
 
     // === Animation ===
     const clock = new THREE.Clock();
@@ -347,7 +419,7 @@
         if (camera.position.y < 1.7) camera.position.y = 1.7;
       }
 
-      // Update climbers with threshold-based incremental BVH refit
+      // Update climbers with threshold-based incremental BVH refit + spatial hash
       for (let i = 0; i < ENEMY_COUNT; i++) {
         const d = enemyData[i];
         if (d.dead || !d.isClimber) continue;
@@ -361,6 +433,9 @@
         inst.position.copy(d.pos);
         inst.updateMatrix();
 
+        // Spatial hash always updated (cheap cell change)
+        spatial.update(i, d.pos);
+
         // Only update BVH if moved beyond threshold
         const last = lastBvhPos.get(i);
         if (!last || last.distanceTo(d.pos) > MOVE_THRESHOLD) {
@@ -368,6 +443,11 @@
           lastBvhPos.set(i, d.pos.clone());
         }
       }
+
+      // Example: query nearby enemies around player (height-aware)
+      const playerPos = camera.position;
+      const nearby = spatial.queryRadius(playerPos, 12);
+      nearbyCount = nearby.filter(id => !enemyData[id].dead).length;
 
       // Periodic full rebuild to restore tree quality
       framesSinceRebuild++;
@@ -381,7 +461,7 @@
       if (now - lastFpsTime >= 500) {
         const fps = Math.round((frames * 1000) / (now - lastFpsTime));
         const info = renderer.info.render;
-        statsEl.textContent = `FPS: ${fps} | Draws: ${info.calls} | Tris: ${info.triangles.toLocaleString()}${isMobileMode ? ' | MOBILE' : ''} | BVH`;
+        statsEl.textContent = `FPS: ${fps} | Draws: ${info.calls} | Tris: ${info.triangles.toLocaleString()}${isMobileMode ? ' | MOBILE' : ''} | BVH | Near: ${nearbyCount}`;
         frames = 0;
         lastFpsTime = now;
       }

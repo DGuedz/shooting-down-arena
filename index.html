@@ -28,7 +28,7 @@
   <div id="info">
     <strong>Shooting Down Arena</strong> — Starter Three.js<br>
     WASD mover · Mouse mirar · Clique atirar · RMB zoom · V câmera · M mobile · Esc liberar<br>
-    <em>BVH + Spatial Hash 3D + Colisão leve (paredes + separation)</em>
+    <em>BVH + Spatial Hash 3D otimizado + Colisão leve</em>
   </div>
   <div id="stats">FPS: -- | Draws: -- | Tris: --</div>
   <div id="crosshair"></div>
@@ -47,19 +47,23 @@
     import { PointerLockControls } from 'three/addons/controls/PointerLockControls.js';
     import { InstancedMesh2 } from '@three.ez/instanced-mesh';
 
-    // === Spatial Hash 3D (considera altura) ===
+    // === Spatial Hash 3D otimizado (chaves inteiras) ===
     class SpatialHash3D {
       constructor(cellSize = 8) {
         this.cellSize = cellSize;
-        this.grid = new Map();
-        this.lastKey = new Map();
+        this.invCell = 1 / cellSize;
+        this.grid = new Map(); // number key → number[] (ids)
+        this.lastKey = new Map(); // id → number key
+        this._results = []; // reused array to avoid allocations
       }
 
       _key(x, y, z) {
-        const cx = Math.floor(x / this.cellSize);
-        const cy = Math.floor(y / this.cellSize);
-        const cz = Math.floor(z / this.cellSize);
-        return `${cx},${cy},${cz}`;
+        // Pack into a single integer (works well for moderate ranges)
+        const cx = Math.floor(x * this.invCell);
+        const cy = Math.floor(y * this.invCell);
+        const cz = Math.floor(z * this.invCell);
+        // Simple multiplicative hash
+        return (cx * 73856093) ^ (cy * 19349663) ^ (cz * 83492791);
       }
 
       update(id, pos) {
@@ -67,50 +71,62 @@
         const prev = this.lastKey.get(id);
         if (prev === key) return;
 
-        if (prev) {
-          const set = this.grid.get(prev);
-          if (set) {
-            set.delete(id);
-            if (set.size === 0) this.grid.delete(prev);
+        if (prev !== undefined) {
+          const arr = this.grid.get(prev);
+          if (arr) {
+            const idx = arr.indexOf(id);
+            if (idx !== -1) arr.splice(idx, 1);
+            if (arr.length === 0) this.grid.delete(prev);
           }
         }
 
-        if (!this.grid.has(key)) this.grid.set(key, new Set());
-        this.grid.get(key).add(id);
+        let arr = this.grid.get(key);
+        if (!arr) {
+          arr = [];
+          this.grid.set(key, arr);
+        }
+        arr.push(id);
         this.lastKey.set(id, key);
       }
 
       remove(id) {
         const key = this.lastKey.get(id);
-        if (key) {
-          const set = this.grid.get(key);
-          if (set) {
-            set.delete(id);
-            if (set.size === 0) this.grid.delete(key);
+        if (key !== undefined) {
+          const arr = this.grid.get(key);
+          if (arr) {
+            const idx = arr.indexOf(id);
+            if (idx !== -1) arr.splice(idx, 1);
+            if (arr.length === 0) this.grid.delete(key);
           }
           this.lastKey.delete(id);
         }
       }
 
       queryRadius(pos, radius) {
-        const results = [];
+        this._results.length = 0; // reuse array
         const r = radius;
-        const minX = Math.floor((pos.x - r) / this.cellSize);
-        const maxX = Math.floor((pos.x + r) / this.cellSize);
-        const minY = Math.floor((pos.y - r) / this.cellSize);
-        const maxY = Math.floor((pos.y + r) / this.cellSize);
-        const minZ = Math.floor((pos.z - r) / this.cellSize);
-        const maxZ = Math.floor((pos.z + r) / this.cellSize);
+        const inv = this.invCell;
+        const minX = Math.floor((pos.x - r) * inv);
+        const maxX = Math.floor((pos.x + r) * inv);
+        const minY = Math.floor((pos.y - r) * inv);
+        const maxY = Math.floor((pos.y + r) * inv);
+        const minZ = Math.floor((pos.z - r) * inv);
+        const maxZ = Math.floor((pos.z + r) * inv);
 
         for (let cx = minX; cx <= maxX; cx++) {
           for (let cy = minY; cy <= maxY; cy++) {
             for (let cz = minZ; cz <= maxZ; cz++) {
-              const set = this.grid.get(`${cx},${cy},${cz}`);
-              if (set) results.push(...set);
+              const key = (cx * 73856093) ^ (cy * 19349663) ^ (cz * 83492791);
+              const arr = this.grid.get(key);
+              if (arr) {
+                for (let i = 0; i < arr.length; i++) {
+                  this._results.push(arr[i]);
+                }
+              }
             }
           }
         }
-        return results;
+        return this._results;
       }
     }
 
@@ -305,8 +321,7 @@
 
     const spatial = new SpatialHash3D(6);
     const ENEMY_RADIUS = 0.45;
-    const PLAYER_RADIUS = 0.4;
-    const ROOFTOP_LIMIT = 19.2; // margem dentro das paredes
+    const ROOFTOP_LIMIT = 19.2;
 
     enemies.addInstances(ENEMY_COUNT, (obj, i) => {
       const isClimber = i < Math.floor(ENEMY_COUNT * 0.4);
@@ -440,11 +455,9 @@
         if (moveForward || moveBackward) velocity.z -= direction.z * 40.0 * delta;
         if (moveLeft || moveRight) velocity.x -= direction.x * 40.0 * delta;
 
-        // Proposed new position
         const nextX = camera.position.x - velocity.x * delta;
         const nextZ = camera.position.z - velocity.z * delta;
 
-        // Colisão simples com paredes do rooftop (AABB)
         let finalX = nextX;
         let finalZ = nextZ;
         if (Math.abs(nextX) > ROOFTOP_LIMIT) finalX = Math.sign(nextX) * ROOFTOP_LIMIT;
@@ -464,9 +477,9 @@
         d.pos.y += d.speed * delta;
         if (d.pos.y > 1.6) d.pos.y = 1.6;
 
-        // Separation via spatial hash
         const candidates = spatial.queryRadius(d.pos, ENEMY_RADIUS * 3);
-        for (const otherId of candidates) {
+        for (let c = 0; c < candidates.length; c++) {
+          const otherId = candidates[c];
           if (otherId === i || enemyData[otherId].dead) continue;
           const other = enemyData[otherId];
           if (spheresOverlap(d.pos, ENEMY_RADIUS, other.pos, ENEMY_RADIUS)) {
@@ -494,18 +507,18 @@
         }
       }
 
-      // Query nearby enemies around player
       const playerPos = camera.position;
       const nearby = spatial.queryRadius(playerPos, 12);
-      nearbyCount = nearby.filter(id => !enemyData[id].dead).length;
+      nearbyCount = 0;
+      for (let n = 0; n < nearby.length; n++) {
+        if (!enemyData[nearby[n]].dead) nearbyCount++;
+      }
 
-      // Periodic full rebuild
       framesSinceRebuild++;
       if (framesSinceRebuild >= REBUILD_INTERVAL) {
         rebuildBVH();
       }
 
-      // FPS + draw calls
       frames++;
       const now = performance.now();
       if (now - lastFpsTime >= 500) {

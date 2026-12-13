@@ -28,7 +28,7 @@
   <div id="info">
     <strong>Shooting Down Arena</strong> — Starter Three.js<br>
     WASD mover · Mouse mirar · Clique atirar · RMB zoom · V câmera · M mobile · Esc liberar<br>
-    <em>Inimigos com InstancedMesh2 + BVH dinâmico (refit incremental)</em>
+    <em>InstancedMesh2 + BVH dinâmico (threshold + rebuild periódico)</em>
   </div>
   <div id="stats">FPS: -- | Draws: -- | Tris: --</div>
   <div id="crosshair"></div>
@@ -208,6 +208,12 @@
     enemies.castShadow = !isMobileMode;
 
     const enemyData = [];
+    const lastBvhPos = new Map(); // id → last position used for BVH update
+    const MOVE_THRESHOLD = 0.4;
+    const BVH_MARGIN = 2.5;
+    let framesSinceRebuild = 0;
+    const REBUILD_INTERVAL = 600; // ~10s at 60fps
+
     enemies.addInstances(ENEMY_COUNT, (obj, i) => {
       const isClimber = i < Math.floor(ENEMY_COUNT * 0.4);
       const pos = isClimber
@@ -215,6 +221,7 @@
         : new THREE.Vector3(-25 + Math.random() * 50, 16 + Math.random() * 10, -55);
       const speed = isClimber ? 0.35 + Math.random() * 0.25 : 0;
       enemyData.push({ pos, speed, isClimber, dead: false });
+      lastBvhPos.set(i, pos.clone());
 
       obj.position.copy(pos);
       obj.updateMatrix();
@@ -222,11 +229,20 @@
 
     // Dynamic BVH with margin so climbers can move without full rebuild
     enemies.computeBVH({
-      margin: 2.5,
+      margin: BVH_MARGIN,
       getBBoxFromBSphere: true
     });
 
     scene.add(enemies);
+
+    function rebuildBVH() {
+      enemies.computeBVH({
+        margin: BVH_MARGIN,
+        getBBoxFromBSphere: true
+      });
+      framesSinceRebuild = 0;
+      console.log('[BVH] Periodic rebuild');
+    }
 
     // === Controls ===
     const controls = new PointerLockControls(camera, document.body);
@@ -295,12 +311,12 @@
           const id = hits[0].instanceId;
           if (!enemyData[id].dead) {
             enemyData[id].dead = true;
-            // Hide by moving far away + update BVH
             const inst = enemies.instances[id];
             if (inst) {
               inst.position.set(0, -100, 0);
               inst.updateMatrix();
               if (enemies.bvh) enemies.bvh.move(id);
+              lastBvhPos.set(id, inst.position.clone());
             }
           }
         }
@@ -331,7 +347,7 @@
         if (camera.position.y < 1.7) camera.position.y = 1.7;
       }
 
-      // Update climbers with incremental BVH refit
+      // Update climbers with threshold-based incremental BVH refit
       for (let i = 0; i < ENEMY_COUNT; i++) {
         const d = enemyData[i];
         if (d.dead || !d.isClimber) continue;
@@ -340,12 +356,23 @@
         if (d.pos.y > 1.6) d.pos.y = 1.6;
 
         const inst = enemies.instances[i];
-        if (inst) {
-          inst.position.copy(d.pos);
-          inst.updateMatrix();
-          // Incremental refit — only the affected node is updated
+        if (!inst) continue;
+
+        inst.position.copy(d.pos);
+        inst.updateMatrix();
+
+        // Only update BVH if moved beyond threshold
+        const last = lastBvhPos.get(i);
+        if (!last || last.distanceTo(d.pos) > MOVE_THRESHOLD) {
           if (enemies.bvh) enemies.bvh.move(i);
+          lastBvhPos.set(i, d.pos.clone());
         }
+      }
+
+      // Periodic full rebuild to restore tree quality
+      framesSinceRebuild++;
+      if (framesSinceRebuild >= REBUILD_INTERVAL) {
+        rebuildBVH();
       }
 
       // FPS + draw calls

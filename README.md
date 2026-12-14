@@ -4,7 +4,7 @@ Protótipo solo da BLVCK MINDZ em motor próprio para navegador. O ponto de entr
 
 ## Jogar localmente
 
-Coloque a faixa autorizada em `private/mission.mp3` na pasta do motor. No workspace do selo, o arquivo de origem é `games/shooting-down/audio/mission.mp3`. A pasta privada é ignorada pelo Git. Na raiz do motor, execute `python3 -m http.server 3010 --bind 127.0.0.1` e abra <http://127.0.0.1:3010/>. Nenhuma instalação npm é necessária.
+Coloque a faixa autorizada em `private/mission.mp3` na pasta do motor. No workspace do selo, o arquivo de origem é `games/shooting-down/audio/mission.mp3`. A pasta privada é ignorada pelo Git. Na raiz do motor, execute `python3 tools/serve.py` e abra <http://127.0.0.1:3032/>. Nenhuma instalação npm é necessária.
 
 Selecione **Subir ao topo**, leia o briefing, abra o arsenal e escolha personagem, câmera, lente e volume. A faixa começa em **Iniciar missão**. Proteja a base e some 500 pontos até o fim da música para receber o passaporte de demonstração. O placar é local à partida.
 
@@ -19,3 +19,5 @@ A arte do menu vem do estudo visual aprovado. Na missão, piso, fachadas, person
 Execute `node --test` para validar o movimento. A simulação em `src/movement.mjs` respeita a direção da câmera, normaliza diagonais e limita o avanço após suspensão da aba. Corrida e movimento com mira usam a mesma simulação.
 
 [Referências de stack e licenciamento](docs/stacks.md)
+
+O servidor local responde a pedidos HTTP de trechos do áudio (Range), usados pelo navegador para avançar na faixa. Execute `python3 -m unittest discover -s test -p "*_test.py"` para conferir esses intervalos.

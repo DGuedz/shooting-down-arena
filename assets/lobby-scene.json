@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "renderer": {"pixelRatio": 1.25, "maxFPS": 30, "exposure": 1},
+  "spawnPoints": [[0,0,0],[-1.4,0,-0.5],[1.4,0,-0.5],[-2.7,0,-1],[2.7,0,-1]],
+  "cameras": {
+    "overview": {"position":[0,1.22,3.6],"target":[0,1,0]},
+    "character": {"position":[0,1.62,1.6],"target":[0,1.5,0]},
+    "outfit": {"position":[0.25,1.1,2.1],"target":[0,1.05,0]}
+  },
+  "lights": {
+    "fill": {"sky": "#c7d9f4", "ground":"#292124", "intensity":2},
+    "key": {"color":"#ffe1ce","intensity":3.5,"position":[2,3,4]},
+    "rim": {"color":"#d01838","intensity":4,"position":[-2,2,-2]}
+  },
+  "chunks": {"foreground":"character","background":"static"},
+  "idle": {"clip":"Idle","breathing":0.002},
+  "turntable": {"sensitivity":0.012,"damping":10}
+}

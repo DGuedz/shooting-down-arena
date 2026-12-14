@@ -38,11 +38,12 @@
         "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
         "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/",
         "@three.ez/instanced-mesh": "https://cdn.jsdelivr.net/npm/@three.ez/instanced-mesh@0.3.15/build/index.js",
-        "bvh.js": "https://cdn.jsdelivr.net/npm/bvh.js/build/index.js"
+        "bvh.js": "https://cdn.jsdelivr.net/npm/bvh.js@0.0.13/build/index.js"
       }
     }
   </script>
   <script type="module">
+    import { advancePlayer } from './src/movement.mjs';
     import * as THREE from 'three';
     import { PointerLockControls } from 'three/addons/controls/PointerLockControls.js';
     import { InstancedMesh2 } from '@three.ez/instanced-mesh';
@@ -309,7 +310,7 @@
     const enemyGeo = new THREE.BoxGeometry(0.55, 1.5, 0.4);
     const enemyMat = new THREE.MeshStandardMaterial({ color: 0x8b0000 });
 
-    const enemies = new InstancedMesh2(enemyGeo, enemyMat, { capacity: ENEMY_COUNT });
+    const enemies = new InstancedMesh2(enemyGeo, enemyMat, { capacity: ENEMY_COUNT, createEntities: true });
     enemies.castShadow = !isMobileMode;
 
     const enemyData = [];
@@ -360,7 +361,11 @@
     let moveForward = false, moveBackward = false, moveLeft = false, moveRight = false;
     let isScoped = false;
     const velocity = new THREE.Vector3();
-    const direction = new THREE.Vector3();
+    const orientation = new THREE.Euler(0, 0, 0, 'YXZ');
+    controls.addEventListener('unlock', () => {
+      moveForward = moveBackward = moveLeft = moveRight = false;
+      velocity.set(0, 0, 0);
+    });
 
     document.addEventListener('keydown', (e) => {
       switch (e.code) {
@@ -447,24 +452,9 @@
       const delta = clock.getDelta();
 
       if (controls.isLocked) {
-        velocity.x -= velocity.x * 8.0 * delta;
-        velocity.z -= velocity.z * 8.0 * delta;
-        direction.z = Number(moveForward) - Number(moveBackward);
-        direction.x = Number(moveRight) - Number(moveLeft);
-        direction.normalize();
-        if (moveForward || moveBackward) velocity.z -= direction.z * 40.0 * delta;
-        if (moveLeft || moveRight) velocity.x -= direction.x * 40.0 * delta;
-
-        const nextX = camera.position.x - velocity.x * delta;
-        const nextZ = camera.position.z - velocity.z * delta;
-
-        let finalX = nextX;
-        let finalZ = nextZ;
-        if (Math.abs(nextX) > ROOFTOP_LIMIT) finalX = Math.sign(nextX) * ROOFTOP_LIMIT;
-        if (Math.abs(nextZ) > ROOFTOP_LIMIT) finalZ = Math.sign(nextZ) * ROOFTOP_LIMIT;
-
-        camera.position.x = finalX;
-        camera.position.z = finalZ;
+        orientation.setFromQuaternion(camera.quaternion, 'YXZ');
+        advancePlayer(camera.position, velocity, Number(moveForward) - Number(moveBackward),
+          Number(moveRight) - Number(moveLeft), orientation.y, delta, ROOFTOP_LIMIT);
         if (camera.position.y < 1.7) camera.position.y = 1.7;
       }
 

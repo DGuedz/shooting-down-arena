@@ -1,9 +1,9 @@
 // Simulação horizontal compartilhável. O yaw gira em torno de +Y e a frente é -Z.
-export function advancePlayer(position, velocity, forward, strafe, yaw, elapsed, limit) {
+export function advancePlayer(position, velocity, forward, strafe, yaw, elapsed, limit, moveSpeed = 5) {
   // Ao voltar de uma aba suspensa, descarta o tempo em que o jogo estava inativo.
   const dt = Math.max(0, Math.min(elapsed, 0.1));
   const length = Math.max(1, Math.hypot(forward, strafe));
-  const speed = 5 / length;
+  const speed = moveSpeed / length;
   const sin = Math.sin(yaw);
   const cos = Math.cos(yaw);
   const targetX = (strafe * cos - forward * sin) * speed;

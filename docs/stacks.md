@@ -1,6 +1,6 @@
 # Stacks e referências da arena
 
-O cliente do protótipo usa HTML, JavaScript e Three.js. A simulação horizontal em `src/movement.mjs` é JavaScript do próprio projeto. Ela recebe a intenção de movimento, a orientação e o tempo decorrido. O navegador usa essa função durante a partida e o Node.js executa os testes com `node --test`. A arena continua solo.
+O cliente do protótipo usa HTML, JavaScript e Three.js r170, fornecido em vendor com a licença MIT. O cliente atual usa InstancedMesh nativo para os alvos. A simulação horizontal em `src/movement.mjs` é JavaScript do próprio projeto. Ela recebe a intenção de movimento, a orientação e o tempo decorrido. O navegador usa essa função durante a partida e o Node.js executa os testes com `node --test`. A arena continua solo.
 
 ## Comparação para este rooftop
 
@@ -23,3 +23,5 @@ A proposta para o primeiro teste cooperativo é um cliente WebSocket nativo do n
 Em 13/12/2026, a API de avisos **publicados pelos repositórios** retornou listas vazias para os cinco projetos e para a arena. No [GitHub Advisory Database](https://github.com/advisories), a consulta por versão também retornou listas vazias para os três pacotes do mapa de importação: `three@0.170.0`, `@three.ez/instanced-mesh@0.3.15` e `bvh.js@0.0.13`. O último passou a ter versão explícita no HTML. A verificação cobriu avisos públicos disponíveis na data. Alertas privados de Dependabot, análise de código e segredos ficaram fora da consulta. [API de avisos por repositório](https://docs.github.com/en/rest/security-advisories/repository-advisories)
 
 Os cinco jogos são referências de projeto. A implementação de movimento foi escrita para a arena. A licença de distribuição do código original aguarda decisão do titular. Música, marca e artes da BLVCK MINDZ têm direitos próprios.
+
+Na integração visual, a arena passou a carregar Three.js localmente. O protótipo da branch usa menu, arsenal, mira circular e faixa privada. O personagem e o elevador continuam provisórios, e o fluxo cooperativo aguarda implementação.

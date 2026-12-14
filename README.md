@@ -1,8 +1,21 @@
-# shooting-down-arena
-Shooting Down Arena — custom Three.js web engine for BLVCK MINDZ rooftop sniper defense game (Setor Marista, Goiânia). Optimized for browser performance. Inspired by Uniday Studio AI-assisted custom engine approach.
+# Shooting Down Arena
+
+Protótipo solo da BLVCK MINDZ em motor próprio para navegador. O ponto de entrada é `index.html`. A biblioteca Three.js r170 usada pelo projeto acompanha a distribuição em `vendor/`, com sua licença MIT. O jogo requer WebGL 2.
+
+## Jogar localmente
+
+Coloque a faixa autorizada em `private/mission.mp3` na pasta do motor. No workspace do selo, o arquivo de origem é `games/shooting-down/audio/mission.mp3`. A pasta privada é ignorada pelo Git. Na raiz do motor, execute `python3 -m http.server 3010 --bind 127.0.0.1` e abra <http://127.0.0.1:3010/>. Nenhuma instalação npm é necessária.
+
+Selecione **Subir ao topo**, leia o briefing, abra o arsenal e escolha personagem, câmera, lente e volume. A faixa começa em **Iniciar missão**. Proteja a base e some 500 pontos até o fim da música para receber o passaporte de demonstração. O placar é local à partida.
+
+No computador, use WASD ou as setas para andar, o mouse para olhar (arraste se o navegador mantiver o cursor livre), clique para disparar e segure o botão direito para mirar. V alterna a câmera, Z muda a lente, R recarrega e Esc pausa. No toque, use o direcional à esquerda, arraste o cenário para olhar e use os botões à direita.
+
+## Direção visual
+
+A arte do menu vem do estudo visual aprovado. Na missão, piso, fachadas, personagens e iluminação são renderizados em 3D. Os avatares All Black são modelos provisórios. A subida de elevador e o briefing são representados por telas. A arena e o horizonte são fictícios, inspirados em Goiânia. Novas faixas, squad e progressão em conta ficam para as próximas versões.
 
 ## Desenvolvimento
 
-Sirva a raiz por HTTP e abra `index.html`. Os módulos gráficos do protótipo carregam pelo jsDelivr. Para conferir o movimento em primeira pessoa, execute `node --test` na raiz. Os testes usam o executor nativo do Node.js e cobrem orientação, diagonais, variação de FPS e limites da cobertura.
+Execute `node --test` para validar o movimento. A simulação em `src/movement.mjs` respeita a direção da câmera, normaliza diagonais e limita o avanço após suspensão da aba. Corrida e movimento com mira usam a mesma simulação.
 
-[Comparação das stacks, licenças e plano de multiplayer](docs/stacks.md)
+[Referências de stack e licenciamento](docs/stacks.md)

@@ -53,6 +53,13 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
 #touch>*{pointer-events:auto;touch-action:none}#stick{background:#17191da1;border:1px solid #aaa7;border-radius:50%;width:78px;height:78px;display:grid;place-items:center;color:#fff;font-size:1.8em;user-select:none}
 #buttons{display:grid;grid-template-columns:repeat(3,auto);gap:4px}#buttons button{padding:8px;font-size:.8rem;min-height:40px}
 @media(max-height:500px){#panel{padding:12px 25px}h1{font-size:2.5rem}p{margin:8px 0}.actions,.settings{margin-top:7px}button,select{padding:.4em .7em}}
+#lobby{position:fixed;inset:0;z-index:4;background:#101217}
+#lobby-stage{position:absolute;inset:0 0 0 35%;touch-action:none}
+#lobby-stage canvas{width:100%;height:100%}
+#lobby-copy{position:absolute;z-index:1;top:12%;left:6%;width:30%;pointer-events:none}
+#lobby-copy button{pointer-events:auto}
+#lobby h2{font:900 clamp(2rem,4vw,4rem)/1 Impact,sans-serif}
+@media(max-width:700px){#lobby-stage{inset:0 0 32%}#lobby-copy{top:auto;bottom:3%;width:90%;left:5%}#lobby-copy h2{font-size:1.6rem;margin:8px 0}#lobby-copy p{font-size:.8rem;margin:5px 0}}
 </style>
 </head>
 <body>
@@ -67,6 +74,13 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
 </div>
 <div class="actions"><button class="primary" id="action" disabled>Carregando arena…</button></div>
 <p id="hint" class="note">Protótipo visual solo · Cobertura fictícia inspirada em Goiânia</p>
+</div></section>
+<section id="lobby" hidden>
+<div id="lobby-stage"></div>
+<div id="lobby-copy"><div class="brand">BLVCK MINDZ</div><h2>O TOPO É NOSSO</h2>
+<p>Estudo All Black</p><p class="note" id="lobby-status">Carregando personagem…</p>
+<div class="actions"><button id="lobby-left" aria-label="Girar personagem para a esquerda">↶</button><button id="lobby-right" aria-label="Girar personagem para a direita">↷</button><button id="lobby-closeup">Detalhes</button></div>
+<div class="actions"><button id="lobby-next" class="primary">Abrir arsenal</button></div>
 </div></section>
 <div id="hud" hidden><strong>SHOOTING DOWN</strong> <span id="time"></span><br><progress id="track" value="0" max="1"></progress><br><span id="score"></span></div>
 <div id="stats" hidden></div><div id="reticle" hidden></div>
@@ -465,11 +479,29 @@ const {advancePlayer}=await import('./src/movement.mjs');
           phase='lift';entryTime=performance.now();
           show('Elevador','Subindo para a cobertura…','Pular subida','Goiânia · BLVCK MINDZ');break;
         case 'lift':brief();break;
-        case 'brief':choiceScreen();break;
+        case 'brief':openLobby();break;
         case 'arsenal':play(false);break;
         case 'pause':play(true);break;
       }
     };
+    let lobbyView;
+    async function openLobby(){
+      phase='lobby';panel.hidden=true;el('lobby').hidden=false;
+      try{
+        if(!lobbyView){
+          const {createLobby}=await import('./src/lobby.mjs');
+          lobbyView=await createLobby(el('lobby-stage'),THREE);
+        }
+        if(phase==='lobby')lobbyView.show();
+        el('lobby-status').textContent='Arraste para girar. Roupa e respiração em estudo. Animação de caminhada pendente.';
+      }catch(error){
+        console.error(error);el('lobby-status').textContent='O modelo não carregou. Você pode continuar para o arsenal.';
+      }
+    }
+    el('lobby-left').onclick=()=>lobbyView?.rotate(-.4);
+    el('lobby-right').onclick=()=>lobbyView?.rotate(.4);
+    el('lobby-closeup').onclick=()=>lobbyView?.zoom();
+    el('lobby-next').onclick=()=>{lobbyView?.hide();el('lobby').hidden=true;choiceScreen();};
     function brief(){
       phase='brief';show('Proteja o topo','O sinal do selo sai desta cobertura. Defenda a transmissão e marque 500 pontos antes de a faixa terminar. Cada acerto vale 100.','Abrir arsenal','Missão 01 · Shooting Down');
     }

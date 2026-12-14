@@ -21,3 +21,9 @@ Execute `node --test` para validar o movimento. A simulação em `src/movement.m
 [Referências de stack e licenciamento](docs/stacks.md)
 
 O servidor local responde a pedidos HTTP de trechos do áudio (Range), usados pelo navegador para avançar na faixa. Execute `python3 -m unittest discover -s test -p "*_test.py"` para conferir esses intervalos.
+
+## Estudo do lobby
+
+Depois do briefing, o lobby permite girar e aproximar um estudo de personagem humano vestido. A base MakeHuman usa CC0 e sua origem consta em assets/CHARACTER-SOURCE.md. O figurino e a respiração são estudos procedurais. Rig, caminhada e aplicação desse personagem à arena permanecem pendentes. A seleção dos dois avatares da partida continua usando os modelos anteriores.
+
+A conversão pode ser repetida com `python3 tools/build_character.py /caminho/base.obj`. A malha original é obtida na fonte indicada em CHARACTER-SOURCE.md.

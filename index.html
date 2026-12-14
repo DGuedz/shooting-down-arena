@@ -79,7 +79,7 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
 <div id="lobby-stage"></div>
 <div id="lobby-copy"><div class="brand">BLVCK MINDZ</div><h2>O TOPO É NOSSO</h2>
 <p>Estudo All Black</p><p class="note" id="lobby-status">Carregando personagem…</p>
-<div class="actions"><button id="lobby-left" aria-label="Girar personagem para a esquerda">↶</button><button id="lobby-right" aria-label="Girar personagem para a direita">↷</button><button id="lobby-closeup">Detalhes</button></div>
+<div class="actions"><button id="lobby-left" aria-label="Girar personagem para a esquerda">↶</button><button id="lobby-right" aria-label="Girar personagem para a direita">↷</button><button id="lobby-closeup">Rosto</button><button id="lobby-outfit">Roupa</button></div>
 <div class="actions"><button id="lobby-next" class="primary">Abrir arsenal</button></div>
 </div></section>
 <div id="hud" hidden><strong>SHOOTING DOWN</strong> <span id="time"></span><br><progress id="track" value="0" max="1"></progress><br><span id="score"></span></div>
@@ -501,6 +501,7 @@ const {advancePlayer}=await import('./src/movement.mjs');
     el('lobby-left').onclick=()=>lobbyView?.rotate(-.4);
     el('lobby-right').onclick=()=>lobbyView?.rotate(.4);
     el('lobby-closeup').onclick=()=>lobbyView?.zoom();
+    el('lobby-outfit').onclick=()=>lobbyView?.setCamera('outfit');
     el('lobby-next').onclick=()=>{lobbyView?.hide();el('lobby').hidden=true;choiceScreen();};
     function brief(){
       phase='brief';show('Proteja o topo','O sinal do selo sai desta cobertura. Defenda a transmissão e marque 500 pontos antes de a faixa terminar. Cada acerto vale 100.','Abrir arsenal','Missão 01 · Shooting Down');

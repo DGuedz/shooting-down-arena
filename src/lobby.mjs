@@ -2,18 +2,35 @@
 
 
 export async function createLobby(host, THREE) {
+  const manifest=await fetch('./assets/lobby-scene.json').then(r=>{
+    if(!r.ok)throw new Error('Cena indisponível');
+    return r.json();
+  });
   const scene=new THREE.Scene();
   scene.background=new THREE.Color(0x101217);
   const camera=new THREE.PerspectiveCamera(38,1,.1,30);
   const renderer=new THREE.WebGLRenderer({antialias:false,alpha:false});
-  renderer.setPixelRatio(Math.min(devicePixelRatio,1.25));
+  renderer.setPixelRatio(Math.min(devicePixelRatio,manifest.renderer.pixelRatio));
+  renderer.toneMapping=THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure=manifest.renderer.exposure;
   renderer.outputColorSpace=THREE.SRGBColorSpace;
   host.append(renderer.domElement);
-  scene.add(new THREE.HemisphereLight(0xc7d9f4,0x292124,2));
-  const key=new THREE.DirectionalLight(0xffe1ce,3.5);
-  key.position.set(2,3,4);scene.add(key);
-  const rim=new THREE.DirectionalLight(0xd01838,4);
-  rim.position.set(-2,2,-2);scene.add(rim);
+  scene.add(new THREE.HemisphereLight(manifest.lights.fill.sky,manifest.lights.fill.ground,manifest.lights.fill.intensity));
+  const key=new THREE.DirectionalLight(manifest.lights.key.color,manifest.lights.key.intensity);
+  key.position.fromArray(manifest.lights.key.position);scene.add(key);
+  const rim=new THREE.DirectionalLight(manifest.lights.rim.color,manifest.lights.rim.intensity);
+  rim.position.fromArray(manifest.lights.rim.position);scene.add(rim);
+  const background=new THREE.Group();scene.add(background);
+  const backdrop=await new THREE.TextureLoader().loadAsync('./assets/menu-rooftop.webp');
+  backdrop.colorSpace=THREE.SRGBColorSpace;
+  const panorama=new THREE.Mesh(new THREE.PlaneGeometry(16,9),new THREE.MeshBasicMaterial({map:backdrop,color:0x555565}));
+  panorama.position.set(0,2,-6);background.add(panorama);
+  const columns=new THREE.InstancedMesh(new THREE.BoxGeometry(.12,2.8,.12),new THREE.MeshStandardMaterial({color:0x17191e,roughness:.85}),4);
+  const transform=new THREE.Object3D();
+  for(let i=0;i<4;i++){
+    transform.position.set((i-1.5)*1.8,1.4,-2.5);transform.updateMatrix();columns.setMatrixAt(i,transform.matrix);
+  }
+  columns.computeBoundingSphere();columns.computeBoundingBox();background.add(columns);
   const floor=new THREE.Mesh(new THREE.CylinderGeometry(1.05,1.1,.1,48),new THREE.MeshStandardMaterial({color:0x30323a,metalness:.45,roughness:.25}));
   floor.position.y=-.05;scene.add(floor);
   const stripe=new THREE.Mesh(new THREE.TorusGeometry(1.02,.008,6,64),new THREE.MeshBasicMaterial({color:0x960018}));
@@ -31,33 +48,13 @@ export async function createLobby(host, THREE) {
     new THREE.MeshStandardMaterial({color:0x222329,roughness:.94,bumpMap:weave,bumpScale:.0015}),
     new THREE.MeshStandardMaterial({color:0x101116,roughness:.65})
   ];
-  const data=await fetch('./assets/lobby-human.json').then(r=>{
-    if(!r.ok)throw new Error('Modelo indisponível');
-    return r.json();
-  });
-  const figure=new THREE.Group();scene.add(figure);
-  const positions=new THREE.Float32BufferAttribute(data.positions,3);
-  const smooth=new THREE.BufferGeometry();
-  smooth.setAttribute('position',positions);
-  smooth.setIndex(Object.values(data.groups).flat());smooth.computeVertexNormals();
-  for(const [i,sourceIndices] of Object.values(data.groups).entries()){
-    if(i===2)continue;
-    const indices=[];
-    for(let n=0;n<sourceIndices.length;n+=3){
-      const tri=sourceIndices.slice(n,n+3);
-      const x=tri.reduce((sum,j)=>sum+positions.getX(j),0)/3;
-      const y=tri.reduce((sum,j)=>sum+positions.getY(j),0)/3;
-      if(i===1 && Math.abs(x)<.29 && y<1.49)continue;
-      indices.push(...tri);
-    }
-    const geometry=new THREE.BufferGeometry();
-    geometry.setAttribute('position',positions);geometry.setIndex(indices);geometry.setAttribute('normal',smooth.getAttribute('normal'));
-    // UVs em projeção simples para estudar a trama do tecido.
-    const uvs=[];
-    for(let n=0;n<positions.count;n++)uvs.push(positions.getX(n)*2,positions.getY(n)*2);
-    geometry.setAttribute('uv',new THREE.Float32BufferAttribute(uvs,2));
-    figure.add(new THREE.Mesh(geometry,materials[i]));
-  }
+  const {GLTFLoader}=await import('../vendor/GLTFLoader.js');
+  const model=await new GLTFLoader().loadAsync('./assets/lobby-human.glb');
+  const figure=model.scene;scene.add(figure);
+  figure.position.fromArray(manifest.spawnPoints[0]);
+  const idleClip=model.animations.find(clip=>clip.name===manifest.idle.clip);
+  const mixer=idleClip?new THREE.AnimationMixer(figure):null;
+  if(mixer)mixer.clipAction(idleClip).play();
   // Volume fechado para avaliar o caimento do moletom.
   const coatVertices=[],coatIndices=[];
   const rings=[[.84,.235,.155],[.94,.25,.175],[1.18,.26,.18],[1.36,.285,.17],[1.46,.22,.14],[1.50,.095,.09]];
@@ -79,33 +76,50 @@ export async function createLobby(host, THREE) {
     shoe.scale.set(.115,.085,.23);shoe.position.set(x,.07,.12);figure.add(shoe);
   }
   const cap=new THREE.Mesh(new THREE.SphereGeometry(.11,24,16,0,Math.PI*2,0,Math.PI/2),materials[1]);
-  cap.position.set(0,1.77,.025);figure.add(cap);
+  cap.position.set(0,1.70,.025);figure.add(cap);
   const brand=await new THREE.TextureLoader().loadAsync('./assets/blvck-mindz.svg');
   brand.colorSpace=THREE.SRGBColorSpace;
   const badge=new THREE.Mesh(new THREE.PlaneGeometry(.16,.19),new THREE.MeshBasicMaterial({map:brand,transparent:true,depthWrite:false}));
   badge.position.set(0,1.29,.209);figure.add(badge);
-  let yaw=.2,distance=3.6,drag=null;
+  let yaw=.2,targetYaw=.2,drag=null,cameraState='overview';
+  const targetPosition=new THREE.Vector3(),targetLook=new THREE.Vector3(),currentLook=new THREE.Vector3();
+  function setCamera(name){
+    const preset=manifest.cameras[name];
+    if(!preset)return;
+    cameraState=name;
+    targetPosition.fromArray(preset.position);targetLook.fromArray(preset.target);
+  }
+  setCamera('overview');camera.position.copy(targetPosition);currentLook.copy(targetLook);
   host.addEventListener('pointerdown',e=>{drag=e.clientX;host.setPointerCapture(e.pointerId);});
-  host.addEventListener('pointermove',e=>{if(drag!==null){yaw+=(e.clientX-drag)*.012;drag=e.clientX;}});
+  host.addEventListener('pointermove',e=>{if(drag!==null){targetYaw+=(e.clientX-drag)*manifest.turntable.sensitivity;drag=e.clientX;}});
   const release=()=>{drag=null;};
   host.addEventListener('pointerup',release);host.addEventListener('pointercancel',release);
-  host.addEventListener('wheel',e=>{e.preventDefault();distance=THREE.MathUtils.clamp(distance+e.deltaY*.002,1.8,4.5);},{passive:false});
-  let frame=0,active=false;
+  host.addEventListener('wheel',e=>{e.preventDefault();targetPosition.z=THREE.MathUtils.clamp(targetPosition.z+e.deltaY*.002,1.3,4.5);},{passive:false});
+  let frame=0,active=false,lastTime=0;
+  const reducedMotion=matchMedia('(prefers-reduced-motion:reduce)');
+  function schedule(){frame=requestAnimationFrame(render);}
   function render(time){
     if(!active)return;
+    if(document.hidden){lastTime=time;schedule();return;}
+    if(time-lastTime<1000/manifest.renderer.maxFPS){schedule();return;}
+    const dt=Math.min((time-lastTime)/1000,.1);lastTime=time;
     const width=host.clientWidth,height=host.clientHeight;
     if(renderer.domElement.width!==Math.floor(width*renderer.getPixelRatio()) || renderer.domElement.height!==Math.floor(height*renderer.getPixelRatio())){
       renderer.setSize(width,height,false);camera.aspect=width/height;camera.updateProjectionMatrix();
     }
-    camera.position.set(0,1.22,distance);camera.lookAt(0,1,0);
+    const blend=reducedMotion.matches?1:1-Math.exp(-manifest.turntable.damping*dt);
+    camera.position.lerp(targetPosition,blend);currentLook.lerp(targetLook,blend);camera.lookAt(currentLook);
+    yaw=THREE.MathUtils.lerp(yaw,targetYaw,blend);
     figure.rotation.y=yaw;
-    figure.scale.y=matchMedia('(prefers-reduced-motion:reduce)').matches?1:1+Math.sin(time*.0017)*.002;
-    renderer.render(scene,camera);frame=requestAnimationFrame(render);
+    if(mixer&&!reducedMotion.matches)mixer.update(dt);
+    figure.scale.y=reducedMotion.matches?1:1+Math.sin(time*.0017)*manifest.idle.breathing;
+    renderer.render(scene,camera);schedule();
   }
   return {
-    show(){active=true;frame=requestAnimationFrame(render);},
+    show(){if(active)return;active=true;lastTime=performance.now();schedule();},
     hide(){active=false;cancelAnimationFrame(frame);},
-    rotate(amount){yaw+=amount;},
-    zoom(){distance=distance>2.5?2.1:3.6;}
+    rotate(amount){targetYaw+=amount;},
+    setCamera,
+    zoom(){setCamera(cameraState==='overview'?'character':'overview');}
   };
 }

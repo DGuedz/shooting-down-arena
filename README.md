@@ -27,3 +27,13 @@ O servidor local responde a pedidos HTTP de trechos do áudio (Range), usados pe
 Depois do briefing, o lobby permite girar e aproximar um estudo de personagem humano vestido. A base MakeHuman usa CC0 e sua origem consta em assets/CHARACTER-SOURCE.md. O figurino e a respiração são estudos procedurais. Rig, caminhada e aplicação desse personagem à arena permanecem pendentes. A seleção dos dois avatares da partida continua usando os modelos anteriores.
 
 A conversão pode ser repetida com `python3 tools/build_character.py /caminho/base.obj`. A malha original é obtida na fonte indicada em CHARACTER-SOURCE.md.
+
+## Cena orientada a dados
+
+O manifesto assets/lobby-scene.json define exposição, limite de FPS, cinco posições de squad (planejadas), luzes, estados de câmera e amortecimento da rotação. Os controles Rosto e Roupa interpolam entre esses estados. A interface permanece em HTML/CSS.
+
+O personagem-base é carregado como glTF 2.0 (lobby-human.glb) por GLTFLoader r170. Os módulos oficiais GLTFLoader.js e BufferGeometryUtils.js são distribuídos com a licença do Three.js em vendor/THREE-LICENSE.txt. A única alteração nesses módulos são caminhos de importação para arquivos locais. Se o GLB contiver um clipe chamado Idle, o lobby inicia esse clipe. A malha atual não possui esqueleto ou clipes. A respiração continua procedural.
+
+O fundo é uma imagem de referência em um plano com pilares instanciados. Ele ainda não usa lightmaps assados no Blender. A renderização do lobby é limitada a 30 FPS, suspensa quando o documento está oculto e interrompida ao entrar no arsenal. ACES é usado para o mapeamento de tons. Desfoque de profundidade e conexão de squad aguardam implementação e medição.
+
+Para gerar novamente o GLB a partir do JSON do estudo, execute `blender -b --python tools/export_lobby_glb.py`. O figurino adicional ainda é construído pelo módulo do lobby.

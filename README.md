@@ -37,3 +37,9 @@ O personagem-base é carregado como glTF 2.0 (lobby-human.glb) por GLTFLoader r1
 O fundo é uma imagem de referência em um plano com pilares instanciados. Ele ainda não usa lightmaps assados no Blender. A renderização do lobby é limitada a 30 FPS, suspensa quando o documento está oculto e interrompida ao entrar no arsenal. ACES é usado para o mapeamento de tons. Desfoque de profundidade e conexão de squad aguardam implementação e medição.
 
 Para gerar novamente o GLB a partir do JSON do estudo, execute `blender -b --python tools/export_lobby_glb.py`. O figurino adicional ainda é construído pelo módulo do lobby.
+
+## Material do piso
+
+O lobby usa Concrete Floor Worn 001, do Poly Haven, sob CC0. Três mapas 1K (cor sRGB, normal OpenGL e rugosidade em dados lineares) somam 411.654 bytes. A repetição respeita a captura original de 3 × 3 metros. O acabamento úmido combina roughness com clearcoat; a sombra de contato é um plano transparente. Fonte e hashes constam em assets/materials/SOURCE.md.
+
+A malha GLB tem 16.664 triângulos antes dos acessórios procedurais. A contagem de triângulos precisa incluir instâncias e o figurino do lobby ao validar o orçamento total.

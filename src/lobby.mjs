@@ -31,8 +31,36 @@ export async function createLobby(host, THREE) {
     transform.position.set((i-1.5)*1.8,1.4,-2.5);transform.updateMatrix();columns.setMatrixAt(i,transform.matrix);
   }
   columns.computeBoundingSphere();columns.computeBoundingBox();background.add(columns);
-  const floor=new THREE.Mesh(new THREE.CylinderGeometry(1.05,1.1,.1,48),new THREE.MeshStandardMaterial({color:0x30323a,metalness:.45,roughness:.25}));
+  const materialLoader=new THREE.TextureLoader();
+  const [concreteColor,concreteNormal,concreteRoughness]=await Promise.all([
+    materialLoader.loadAsync('./assets/materials/concrete-color.jpg'),
+    materialLoader.loadAsync('./assets/materials/concrete-normal.jpg'),
+    materialLoader.loadAsync('./assets/materials/concrete-roughness.jpg')
+  ]);
+  concreteColor.colorSpace=THREE.SRGBColorSpace;
+  for(const map of [concreteColor,concreteNormal,concreteRoughness]){
+    map.wrapS=map.wrapT=THREE.RepeatWrapping;
+    map.repeat.set(8/3,8/3); // A captura original representa uma área de 3 × 3 metros.
+    map.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());
+  }
+  const concrete=new THREE.MeshPhysicalMaterial({
+    map:concreteColor,normalMap:concreteNormal,roughnessMap:concreteRoughness,
+    color:0x777980,metalness:0,roughness:.5,clearcoat:.65,clearcoatRoughness:.22,
+    normalScale:new THREE.Vector2(.45,.45)
+  });
+  const floor=new THREE.Mesh(new THREE.PlaneGeometry(8,8),concrete);
+  floor.rotation.x=-Math.PI/2;
   floor.position.y=-.05;scene.add(floor);
+  const shadowCanvas=document.createElement('canvas');
+  shadowCanvas.width=shadowCanvas.height=64;
+  const shadowContext=shadowCanvas.getContext('2d');
+  const shadowGradient=shadowContext.createRadialGradient(32,32,2,32,32,32);
+  shadowGradient.addColorStop(0,'rgba(0,0,0,.7)');shadowGradient.addColorStop(1,'rgba(0,0,0,0)');
+  shadowContext.fillStyle=shadowGradient;shadowContext.fillRect(0,0,64,64);
+  const contact=new THREE.Mesh(new THREE.PlaneGeometry(1.1,.8),new THREE.MeshBasicMaterial({
+    map:new THREE.CanvasTexture(shadowCanvas),transparent:true,depthWrite:false
+  }));
+  contact.rotation.x=-Math.PI/2;contact.position.y=-.045;scene.add(contact);
   const stripe=new THREE.Mesh(new THREE.TorusGeometry(1.02,.008,6,64),new THREE.MeshBasicMaterial({color:0x960018}));
   stripe.rotation.x=Math.PI/2;stripe.position.y=.01;scene.add(stripe);
   const textureCanvas=document.createElement('canvas');textureCanvas.width=textureCanvas.height=128;
